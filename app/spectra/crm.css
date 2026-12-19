@@ -17,12 +17,19 @@
   --danger: var(--red);
   display: flow-root;
   min-height: 100dvh;
-  background: var(--page);
+  background: var(--shell);
   color: var(--ink);
   font: 400 14px/1.4 var(--font);
   font-feature-settings: "cv11", "ss03";
   -webkit-font-smoothing: antialiased;
   transition: none;
+}
+
+.v64 .shell {
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  border-radius: 0;
 }
 
 .v64 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
