@@ -15,7 +15,7 @@ import { FollowUpForm, LeadPanel, type LeadUpdate, type PanelState } from "./lea
 import { initializeLeads, saveLeads, useLeads } from "./store";
 import { defaultFilters, FollowUpQueue, LeadTable, type Filters } from "./work-queue";
 import { RecordDetail } from "../crm/detail";
-import { clientFromLead, invoiceFromQuote, labels, nextNumber, sections, upsert, type CRMRecord, type Invoice, type Kind, type Section } from "../crm/model";
+import { byKind, clientFromLead, invoiceFromQuote, labels, nextNumber, sections, upsert, type CRMRecord, type Invoice, type Kind, type Section } from "../crm/model";
 import { getNotices, ModulePage, Notifications, Reports, type Notice } from "../crm/pages";
 import { updateCRM, useCRM } from "../crm/store";
 import { Drawer, RecordForm } from "../crm/ui";
@@ -23,6 +23,7 @@ import { UserEditor, UsersPage, type UserSave } from "../crm/users";
 import { saveWorkspaceUser } from "../crm/users-model";
 import { Glyph, SpectraHeader, SpectraHeading, SpectraPage, SpectraRail, SpectraSearch, palettes, type Icon, type PaletteId, type SearchEntry, type Theme } from "../spectra/chrome";
 import { SpectraOverview } from "../spectra/overview";
+import { SpectraDeals } from "../spectra/deals";
 import { liquidSwitch, reducedMotion, steps } from "../spectra/motion";
 
 const navigation = [
@@ -32,6 +33,7 @@ const navigation = [
   { id: "follow-ups", title: "Follow-ups", icon: "calendar", subtitle: "Manage scheduled conversations and overdue reminders." },
   { id: "analytics", title: "Analytics", icon: "chart", subtitle: "See where leads come from and how they convert." },
   { id: "sales", title: "Sales", icon: "trend", subtitle: "Manage opportunities, follow-ups, and monthly sales targets." },
+  { id: "deals", title: "Deals", icon: "layers", subtitle: "Drag cards to move deals through the pipeline, or choose a stage from the card." },
   { id: "marketing", title: "Marketing", icon: "gift", subtitle: "Plan campaigns, track spend, and measure enquiries by source." },
   { id: "clients", title: "Clients", icon: "user", subtitle: "Manage contacts, onboarding, and client communication." },
   { id: "projects", title: "Projects", icon: "layers", subtitle: "Assign work, monitor task progress, and track deadlines." },
@@ -46,7 +48,7 @@ type QueueFilter = "All open" | "Due now" | "Upcoming" | "Completed";
 type BusinessPanel = { mode: "detail" | "edit"; id: string } | { mode: "new"; kind: Kind; preset?: Record<string, string> };
 const leadViews: readonly View[] = ["leads", "pipeline", "follow-ups", "analytics"];
 const billingViews: readonly View[] = ["quotations", "invoices"];
-const primaryViews: readonly View[] = ["overview", "leads", "sales", "marketing", "clients", "projects", "quotations", "reports", "users"];
+const salesViews: readonly View[] = ["sales", "deals"];
 const preferenceKey = "neoo-search.crm.";
 const railViews: readonly View[] = ["overview", "sales", "follow-ups", "leads", "quotations", "clients", "projects", "marketing", "users"];
 const recordIcons: Record<Kind, Icon> = { deal: "trend", campaign: "gift", client: "user", project: "layers", quote: "note", invoice: "receipt" };
@@ -106,7 +108,7 @@ function exportCsv(leads: Lead[]) {
 }
 
 function ModuleNavigation({ view, due }: { view: View; due: number }) {
-  const pages = leadViews.includes(view) ? leadViews : billingViews;
+  const pages = leadViews.includes(view) ? leadViews : salesViews.includes(view) ? salesViews : billingViews;
   return <nav className="seg spectra-module-nav" aria-label="Module pages">
     {pages.map((id) => {
       const page = navigation.find((item) => item.id === id)!;
@@ -384,7 +386,7 @@ export function LeadWorkspace() {
     setPanel({ mode: "detail", id });
   }
 
-  function saveRecord(record: CRMRecord, message?: string) {
+  function saveRecord(record: CRMRecord, message?: string, showDetail = true) {
     let leadSaved = true;
     if (record.kind === "deal" && record.status === "Won" && selectedRecord?.status !== "Won" && record.leadId) {
       const lead = leads.find((item) => item.id === record.leadId);
@@ -404,7 +406,7 @@ export function LeadWorkspace() {
       return upsert(state, record);
     });
     setNotice({ saved: saved && leadSaved, text: message ?? labels[record.kind] + " saved" });
-    setBusiness({ mode: "detail", id: record.id });
+    if (showDetail) setBusiness({ mode: "detail", id: record.id });
   }
 
   function convertClient(lead: Lead) {
@@ -419,6 +421,25 @@ export function LeadWorkspace() {
       const record = crm.records.find((candidate) => candidate.id === item.recordId);
       if (record) openRecord(record);
     }
+  }
+
+  function markNotices(ids: string[]) {
+    if (!updateCRM((data) => ({ ...data, read: [...new Set([...data.read, ...ids])] }))) {
+      setNotice({ saved: false, text: "Notifications marked read" });
+    }
+  }
+
+  function headerNotice(item: Notice) {
+    return {
+      id: item.id,
+      title: item.title,
+      body: item.detail,
+      unread: !crm.read.includes(item.id),
+      open: () => {
+        markNotices([item.id]);
+        openNotice(item);
+      },
+    };
   }
 
   const rail = railViews.map((id) => {
@@ -439,7 +460,10 @@ export function LeadWorkspace() {
         document.getElementById("main-content")?.focus();
       }}>Skip to main content</a>
       <div key={intro} className={"shell" + (booting ? " booting" : "")}>
-        <SpectraHeader view={view} unread={unread} search={showSearch} replay={replay} openAppearance={() => setAppearance(true)} />
+        <SpectraHeader view={view} unread={unread} search={showSearch} replay={replay} openAppearance={() => setAppearance(true)}
+          notifications={notifications.slice(0, 5).map(headerNotice)}
+          alerts={notifications.filter((item) => item.date <= today && /follow-up|reminder|deadline/i.test(item.category)).slice(0, 4).map(headerNotice)}
+          markRead={() => markNotices(notifications.map((item) => item.id))} />
         <div className="frame">
           <SpectraRail view={view} links={rail} theme={theme} palette={palette} onTheme={changeTheme} onPalette={changePalette} replay={replay} />
           <SpectraPage key={view} initial={booting}>
@@ -448,18 +472,21 @@ export function LeadWorkspace() {
             {view !== "overview" && <div className="page-actions rv" style={steps({ "--i": 6 })}>
               {view === "leads" && <Button className="button button-outline" disabled={!filteredLeads.length} onClick={() => { exportCsv(filteredLeads); setNotice({ text: "Lead export downloaded", saved: true }); }}><ArrowDownToLine size={17} aria-hidden="true" />Export</Button>}
               {view === "users" ? <Button className="button button-primary" onClick={() => openUser()}><Plus size={18} aria-hidden="true" />Add user</Button>
+                : view === "deals" ? <Button className="button button-primary" onClick={() => openBusiness({ mode: "new", kind: "deal" })}><Plus size={18} aria-hidden="true" />Add deal</Button>
                 : section ? <Button className="button button-primary" onClick={() => openBusiness({ mode: "new", kind: sections[section] })}><Plus size={18} aria-hidden="true" />New {labels[sections[section]].toLowerCase()}</Button>
                 : view === "follow-ups" ? <Button className="button button-primary" onClick={() => open("schedule")}><Plus size={18} aria-hidden="true" />Schedule follow-up</Button>
                 : view !== "reports" && view !== "notifications" && <Button className="button button-primary" onClick={() => open({ mode: "new" })}><Plus size={18} aria-hidden="true" />New lead</Button>}
             </div>}
           </SpectraHeading>
-          {(leadViews.includes(view) || billingViews.includes(view)) && <ModuleNavigation view={view} due={dueCount} />}
+          {(leadViews.includes(view) || billingViews.includes(view) || salesViews.includes(view)) && <ModuleNavigation view={view} due={dueCount} />}
           {view === "users" ? <UsersPage users={crm.users} open={openUser} />
+            : view === "deals" ? <SpectraDeals deals={byKind(crm.records, "deal")} records={crm.records} open={openRecord}
+              create={() => openBusiness({ mode: "new", kind: "deal" })}
+              move={(deal, status) => saveRecord({ ...deal, status, closed: status === "Won" || status === "Lost" ? today : "" }, "Deal moved to " + status.toLowerCase(), false)} />
             : section ? <ModulePage key={section} section={section} data={crm} leads={leads} today={today} open={openRecord}
             saveTargets={(targets) => setNotice({ saved: updateCRM((data) => ({ ...data, targets })), text: "Monthly targets saved" })} />
             : view === "reports" ? <Reports data={crm} leads={leads} today={today} onSource={onSource} />
-            : view === "notifications" ? <Notifications notices={notifications} read={crm.read} open={openNotice}
-              mark={(ids) => { if (!updateCRM((data) => ({ ...data, read: [...new Set([...data.read, ...ids])] }))) setNotice({ saved: false, text: "Notifications marked read" }); }} />
+            : view === "notifications" ? <Notifications notices={notifications} read={crm.read} open={openNotice} mark={markNotices} />
             : view === "follow-ups" ? (
             <FollowUpQueue leads={leads} today={today} filter={queueFilter} setFilter={setQueueFilter} openLead={openLead} update={update} schedule={() => open("schedule")} />
           ) : view === "pipeline" ? (

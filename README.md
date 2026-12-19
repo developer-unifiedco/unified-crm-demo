@@ -9,6 +9,8 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000).
 
+The workspace uses the Dashboard v64 shell and appearance controls. Use the side rail to switch themes and palettes, or press Ctrl+K or Cmd+K to search pages and records.
+
 - **Leads** captures enquiries, tracks conversion and activity, and schedules follow-ups.
 - **Sales** tracks opportunities, follow-ups, monthly targets, and wins. Closing a linked opportunity as won converts the lead and creates a client record when needed.
 - **Marketing** tracks campaign plans, budget, spend, linked leads, and conversions.

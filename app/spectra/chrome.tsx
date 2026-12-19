@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { spectraIcons } from "./icons";
@@ -53,14 +53,14 @@ export type SearchEntry = { id: string; title: string; meta: string; icon: Icon;
 const topTabs = [
   { id: "overview", label: "Overview", pages: ["overview"] },
   { id: "follow-ups", label: "Activity", pages: ["follow-ups", "notifications"] },
-  { id: "leads", label: "Manage", pages: ["leads", "pipeline", "sales", "clients", "projects"] },
+  { id: "leads", label: "Manage", pages: ["leads", "pipeline", "sales", "deals", "clients", "projects"] },
   { id: "marketing", label: "Program", pages: ["marketing"] },
   { id: "users", label: "Account", pages: ["users", "quotations", "invoices"] },
   { id: "reports", label: "Reports", pages: ["reports", "analytics"] },
 ];
 
-function useIndicator(active: string, vertical: boolean) {
-  const parent = useRef<HTMLElement>(null);
+function useIndicator<T extends HTMLElement = HTMLElement>(active: string, vertical: boolean) {
+  const parent = useRef<T>(null);
   const indicator = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const node = parent.current;
@@ -80,7 +80,7 @@ function useIndicator(active: string, vertical: boolean) {
     observer.observe(node);
     return () => observer.disconnect();
   }, [active, vertical]);
-  return { parent, indicator };
+  return [parent, indicator] as const;
 }
 
 function origin(element: HTMLElement): [number, number] {
@@ -92,11 +92,14 @@ function Dots({ colors }: { colors: readonly string[] }) {
   return <span className="pal-dots" style={steps({ "--sz": "14px" })} aria-hidden="true">{colors.map((color, index) => <i key={color} style={steps({ background: color, "--n": index })} />)}</span>;
 }
 
-export function SpectraHeader({ view, unread, search, replay, openAppearance }: {
-  view: string; unread: number; search: () => void; replay: () => void; openAppearance: () => void;
+type HeaderNotice = { id: string; title: string; body: string; unread: boolean; open: () => void };
+
+export function SpectraHeader({ view, unread, notifications, alerts, markRead, search, replay, openAppearance }: {
+  view: string; unread: number; notifications: HeaderNotice[]; alerts: HeaderNotice[]; markRead: () => void;
+  search: () => void; replay: () => void; openAppearance: () => void;
 }) {
   const active = topTabs.find((item) => item.pages.includes(view))?.id ?? "";
-  const { parent, indicator } = useIndicator(active, false);
+  const [parent, indicator] = useIndicator(active, false);
   return <header className="topbar">
     <a href="#overview" className="pill brand" aria-label="Neoo Search FZE overview"><Logo /><span className="brand-name">Neoo Search FZE</span></a>
     <nav className="pill nav" ref={parent} aria-label="Primary navigation">
@@ -106,15 +109,37 @@ export function SpectraHeader({ view, unread, search, replay, openAppearance }: 
     </nav>
     <div className="pill tools">
       <button type="button" className="tool" aria-label="Search workspace" aria-keyshortcuts="Control+K Meta+K" onClick={search}><Glyph name="search" /></button>
-      <a className="tool" href="#notifications" aria-label={unread + " unread notifications"}><Glyph name="bell" />{unread > 0 && <span className="bell-dot" />}</a>
-      <button type="button" className="tool" aria-label="Appearance settings" onClick={openAppearance}><Glyph name="info" /></button>
+      <Menu>
+        <MenuTrigger className="tool" aria-label={"Notifications, " + unread + " unread"}><Glyph name="bell" />{unread > 0 && <span className="bell-dot" />}</MenuTrigger>
+        <MenuContent className="pop notif-pop spectra-menu" align="end" sideOffset={10}>
+          <div className="pop-head"><strong>Notifications</strong><MenuItem className="link" disabled={!unread} onSelect={markRead}>Mark all as read</MenuItem></div>
+          <div className="notif-list">
+            {notifications.map((item) => <MenuItem key={item.id} className={"notif" + (item.unread ? " unread" : "")} onSelect={item.open}>
+              <span className="notif-ic accent"><Glyph name="bell" size={17} /></span><span className="notif-txt"><strong>{item.title}</strong><small>{item.body}</small></span>
+            </MenuItem>)}
+            {!notifications.length && <p className="palette-empty">You’re all caught up.</p>}
+          </div>
+          <MenuItem className="pop-foot" onSelect={() => { window.location.hash = "notifications"; }}>View all activity <Glyph name="arrowRight" size={16} /></MenuItem>
+        </MenuContent>
+      </Menu>
+      <Menu>
+        <MenuTrigger className="tool" aria-label="Workspace alerts"><Glyph name="info" /></MenuTrigger>
+        <MenuContent className="pop alert-pop spectra-menu" align="end" sideOffset={10}>
+          <div className="pop-head"><strong>Workspace alerts</strong><span className="pop-badge">{alerts.length}</span></div>
+          {alerts.map((item) => <MenuItem key={item.id} className="alert-row" onSelect={item.open}>
+            <span className="notif-ic amber"><Glyph name="clock" size={18} /></span><span className="notif-txt"><strong>{item.title}</strong><small>{item.body}</small></span>
+          </MenuItem>)}
+          {!alerts.length && <p className="palette-empty">No reminders are due.</p>}
+          <MenuItem className="pop-foot" onSelect={() => { window.location.hash = "notifications"; }}>Open notifications <Glyph name="arrowRight" size={16} /></MenuItem>
+        </MenuContent>
+      </Menu>
     </div>
     <Menu>
       <MenuTrigger className="pill user" aria-label="Super admin menu"><Portrait /><span className="user-txt"><strong>Super Admin</strong><small>Neoo Search FZE</small></span><Glyph name="chevDown" className="user-chev" size={16} /></MenuTrigger>
-      <MenuContent className="pop user-pop spectra-menu">
-        <MenuItem className="menu-item" onClick={() => { window.location.hash = "users"; }}><Glyph name="user" size={17} />Users</MenuItem>
-        <MenuItem className="menu-item" onClick={openAppearance}><Glyph name="gear" size={17} />Appearance settings</MenuItem>
-        <MenuItem className="menu-item" onClick={replay}><Glyph name="replay" size={17} />Replay intro animation</MenuItem>
+      <MenuContent className="pop user-pop spectra-menu" align="end" sideOffset={10}>
+        <MenuItem className="menu-item" onSelect={() => { window.location.hash = "users"; }}><Glyph name="user" size={17} />Users</MenuItem>
+        <MenuItem className="menu-item" onSelect={openAppearance}><Glyph name="gear" size={17} />Appearance settings</MenuItem>
+        <MenuItem className="menu-item" onSelect={replay}><Glyph name="replay" size={17} />Replay intro animation</MenuItem>
       </MenuContent>
     </Menu>
   </header>;
@@ -127,12 +152,12 @@ export function SpectraRail({ view, links, theme, palette, onTheme, onPalette, r
   replay: () => void;
 }) {
   const current = palettes.find((item) => item.id === palette) ?? palettes[0];
-  const primary = view === "invoices" ? "quotations" : view === "analytics" ? "reports" : view === "pipeline" ? "leads" : view;
-  const nav = useIndicator(primary, true);
-  const modes = useIndicator(theme, true);
+  const primary = view === "invoices" ? "quotations" : view === "analytics" ? "reports" : view === "pipeline" ? "leads" : view === "deals" ? "sales" : view;
+  const [nav, navIndicator] = useIndicator(primary, true);
+  const [modes, modeIndicator] = useIndicator<HTMLDivElement>(theme, true);
   return <aside className="rail" aria-label="Workspace sections">
-    <div className="rail-group theme-group" ref={modes.parent as Ref<HTMLDivElement>}>
-      <span className="rail-ind soft" ref={modes.indicator} aria-hidden="true" />
+    <div className="rail-group theme-group" ref={modes}>
+      <span className="rail-ind soft" ref={modeIndicator} aria-hidden="true" />
       {(["light", "dark"] as const).map((mode, index) => <button key={mode} type="button" aria-label={mode + " mode"} aria-pressed={theme === mode}
         className={"rail-btn" + (theme === mode ? " on" : "")} data-indicator={mode} data-tip={mode === "light" ? "Light mode" : "Dark mode"} style={steps({ "--i": index })}
         onClick={(event) => onTheme(mode, origin(event.currentTarget))}><Glyph name={mode === "light" ? "sun" : "moon"} className={mode === "light" ? "sun-ic" : "moon-ic"} /></button>)}
@@ -142,16 +167,17 @@ export function SpectraRail({ view, links, theme, palette, onTheme, onPalette, r
         <MenuTrigger className="rail-btn pal-btn" aria-label="Colour palette" data-tip="Colour palette">
           <span className="pal-ring" aria-hidden="true">{current.colors.map((color, index) => <i key={color} style={steps({ "--n": index, "--pc": color, background: color })} />)}</span>
         </MenuTrigger>
-        <MenuContent className="pop pal-pop spectra-menu">
+        <MenuContent className="pop pal-pop spectra-menu" side="right" align="start" sideOffset={14} alignOffset={-4}>
           <div className="pop-head"><strong>Colour palette</strong></div>
-          {palettes.map((item) => <MenuItem key={item.id} className={"pal-opt" + (palette === item.id ? " on" : "")} onClick={(event) => onPalette(item.id, origin(event.currentTarget))}>
+          {palettes.map((item) => <MenuItem key={item.id} className={"pal-opt" + (palette === item.id ? " on" : "")}
+            onSelect={(event) => onPalette(item.id, event instanceof MouseEvent && event.detail > 0 ? [event.clientX, event.clientY] : [innerWidth / 2, 0])}>
             <Dots colors={item.colors} /><span><b>{item.label}</b><small>{item.note}</small></span>{palette === item.id && <Glyph name="check" size={15} />}
           </MenuItem>)}
         </MenuContent>
       </Menu>
     </div>
-    <nav className="rail-group main-group" ref={nav.parent} aria-label="CRM modules">
-      <span className="rail-ind" ref={nav.indicator} aria-hidden="true" />
+    <nav className="rail-group main-group" ref={nav} aria-label="CRM modules">
+      <span className="rail-ind" ref={navIndicator} aria-hidden="true" />
       {links.map((item, index) => <a key={item.id} className={"rail-btn" + (primary === item.id ? " on" : "")}
         href={"#" + item.id} data-indicator={item.id} data-tip={item.label} aria-label={item.label}
         aria-current={primary === item.id ? "page" : undefined} style={steps({ "--i": index + 2 })}><Glyph name={item.icon} /></a>)}

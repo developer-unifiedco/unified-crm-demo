@@ -15,23 +15,6 @@ import { Badge, DateText, Field, Panel, RecordTable, Stats } from "./ui";
 
 const sum = <T,>(list: T[], value: (item: T) => number) => list.reduce((amount, item) => amount + value(item), 0);
 
-export function BusinessOverview({ data }: { data: CRMData }) {
-  const records = data.records;
-  const deals = byKind(records, "deal");
-  const projects = byKind(records, "project");
-  const issued = byKind(records, "invoice").filter((item) => item.status === "Issued");
-  const items = [
-    { href: "#sales", label: "Open sales pipeline", value: money(sum(deals.filter((item) => !["Won", "Lost"].includes(item.status)), (item) => item.value)) },
-    { href: "#projects", label: "Projects in progress", value: number.format(projects.filter((item) => item.status === "In progress").length) },
-    { href: "#invoices", label: "Outstanding invoices", value: money(sum(issued, balance)) },
-  ];
-  return <section className="business-overview" aria-label="Business summary">
-    {items.map((item) => <a href={item.href} className="surface business-overview-item" key={item.href}>
-      <span>{item.label}</span><strong>{item.value}</strong><ArrowRight size={16} aria-hidden="true" />
-    </a>)}
-  </section>;
-}
-
 export function ModulePage({ section, data, leads, today, open, saveTargets }: {
   section: Section; data: CRMData; leads: Lead[]; today: string; open: (record: CRMRecord) => void;
   saveTargets: (targets: CRMData["targets"]) => void;
